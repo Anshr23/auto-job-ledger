@@ -1,0 +1,10 @@
+credentials.json
+token.json
+jobs.db
+job_applications.xlsx
+venv/
+__pycache__/
+.env
+*.DS_Store
+notes.md
+
