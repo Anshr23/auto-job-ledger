@@ -25,8 +25,8 @@ GMAIL_QUERY = (
 )
 DB_PATH = "jobs.db"
 EXCEL_PATH = "job_applications.xlsx"
-EMAILS_PER_API_CALL = 15       # Bundles 15 emails into 1 request (218 calls total for 3,262 emails)
-SECONDS_BETWEEN_CALLS = 13.0   # Strictly stays under 5 RPM free-tier limit
+EMAILS_PER_API_CALL = 8        # Smaller token payload per request
+SECONDS_BETWEEN_CALLS = 16.0   # ~3.7 requests/min (well under 5 RPM)
 
 client = genai.Client()
 
@@ -166,7 +166,7 @@ def classify_chunk_with_retry(chunk_data):
         except Exception as e:
             err_str = str(e)
             if "429" in err_str or "503" in err_str or "RESOURCE_EXHAUSTED" in err_str:
-                wait_sec = 30 * (attempt + 1)
+                wait_sec = 65
                 print(f"Rate limit / high demand hit. Sleeping {wait_sec}s before retry...")
                 time.sleep(wait_sec)
             else:
