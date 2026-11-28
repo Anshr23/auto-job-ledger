@@ -193,7 +193,10 @@ def classify_chunk_with_retry(chunk_data):
     )
     user_msg = f"Extract 1 object per email ({len(chunk_data)} total):\n\n" + "\n\n".join(prompt_blocks)
 
-    for attempt in range(6):
+    parse_attempts = 0
+    tpd_cycles = 0
+
+    while True:
         model_name = MODELS[current_model_idx]
         try:
             kwargs = {
@@ -217,23 +220,34 @@ def classify_chunk_with_retry(chunk_data):
             return parsed.results
         except Exception as e:
             err_str = str(e)
-            if "404" in err_str or "model_not_found" in err_str:
+            status_code = getattr(e, "status_code", None)
+
+            if status_code == 404 or "model_not_found" in err_str:
                 raise RuntimeError(f"Invalid model {model_name}: {err_str}")
+
             if "tokens per day" in err_str.lower() or "tpd" in err_str.lower():
-                if current_model_idx + 1 < len(MODELS):
-                    current_model_idx += 1
-                    print(f"Daily token limit reached on {model_name}. Switching to {MODELS[current_model_idx]}...")
-                    continue
+                next_idx = (current_model_idx + 1) % len(MODELS)
+                print(f"TPD limit on {model_name}. Switching to {MODELS[next_idx]}...")
+                current_model_idx = next_idx
+                tpd_cycles += 1
+                if tpd_cycles >= len(MODELS):
+                    print("All models at TPD cap. Sleeping 5 minutes for rolling quota reset...")
+                    time.sleep(300)
+                    tpd_cycles = 0
                 else:
-                    raise RuntimeError("All 3 Groq models hit their daily token cap. Re-run tomorrow to finish!")
-            if "429" in err_str or "503" in err_str or "rate_limit" in err_str.lower():
+                    time.sleep(5)
+                continue
+
+            if status_code in (429, 503) or "rate_limit" in err_str.lower():
                 print(f"TPM rate limit on {model_name}. Sleeping 30s...")
                 time.sleep(30)
             else:
-                print(f"Parse retry ({attempt + 1}/6) on {model_name}: {e}")
+                parse_attempts += 1
+                if parse_attempts >= 5:
+                    print(f"Skipping unparseable batch after 5 attempts on {model_name}: {e}")
+                    return []
+                print(f"Parse retry ({parse_attempts}/5) on {model_name}: {e}")
                 time.sleep(3)
-    return []
-
 
 def process_all(service, conn, msg_ids):
     total = len(msg_ids)
