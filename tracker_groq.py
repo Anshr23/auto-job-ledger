@@ -196,15 +196,19 @@ def classify_chunk_with_retry(chunk_data):
     for attempt in range(6):
         model_name = MODELS[current_model_idx]
         try:
-            response = client.chat.completions.create(
-                model=model_name,
-                messages=[
+            kwargs = {
+                "model": model_name,
+                "messages": [
                     {"role": "system", "content": system_msg},
                     {"role": "user", "content": user_msg},
                 ],
-                response_format={"type": "json_object"},
-                temperature=0.0,
-            )
+                "response_format": {"type": "json_object"},
+                "temperature": 0.0,
+            }
+            if "gpt-oss" in model_name:
+                kwargs["reasoning_effort"] = "low"
+
+            response = client.chat.completions.create(**kwargs)
             raw_json = response.choices[0].message.content
             match = re.search(r"\{.*\}", raw_json, re.DOTALL)
             if not match:
